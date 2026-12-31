@@ -88,7 +88,7 @@ class GitRepo:
         return [(parts[0], parts[1:]) for parts in (line.split() for line in lines)]
 
     def changed_paths(self, base_sha: str, target_sha: str) -> list[str]:
-        return self._zlines("diff", "-z", "--name-only", base_sha, target_sha, "--")
+        return self._zlines("diff", "-z", "--name-only", "--no-renames", base_sha, target_sha, "--")
 
     def merge_introduced_paths(self, merge_sha: str) -> list[str]:
         """Paths the merge resolved to content present in NEITHER parent
@@ -102,11 +102,15 @@ class GitRepo:
         if not merged_lines:
             raise GiraphError(f"git merge-tree produced no tree for {merge_sha}")
         actual = self._run("rev-parse", f"{merge_sha}^{{tree}}")
-        resolved = self._zlines("diff", "-z", "--name-only", merged_lines[0], actual, "--")
+        resolved = self._zlines("diff", "-z", "--name-only", "--no-renames", merged_lines[0], actual, "--")
         if not resolved:
             return []
-        from_parent0 = set(self._zlines("diff", "-z", "--name-only", parent0, merge_sha, "--", *resolved))
-        from_parent1 = set(self._zlines("diff", "-z", "--name-only", parent1, merge_sha, "--", *resolved))
+        from_parent0 = set(
+            self._zlines("diff", "-z", "--name-only", "--no-renames", parent0, merge_sha, "--", *resolved)
+        )
+        from_parent1 = set(
+            self._zlines("diff", "-z", "--name-only", "--no-renames", parent1, merge_sha, "--", *resolved)
+        )
         return [p for p in resolved if p in from_parent0 and p in from_parent1]
 
     def commit_message(self, sha: str) -> str:
