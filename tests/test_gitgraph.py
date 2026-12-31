@@ -144,3 +144,36 @@ def test_spine_branch_for_restricted_to_given_refs(repo):
     assert gr.spine_branch_for(landed) == "feature/later"
     assert gr.spine_branch_for(landed, ("*/main",)) == "main"
     assert gr.spine_branch_for(landed, ("*/release/*",)) is None
+
+
+def test_changed_paths_lists_both_sides_of_a_rename(repo):
+    (repo / "src").mkdir()
+    (repo / "src" / "engine.py").write_text("engine " * 20)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "add engine")
+    (repo / "attic").mkdir()
+    _git(repo, "mv", "src/engine.py", "attic/engine.py")
+    _git(repo, "commit", "-q", "-m", "retire engine")
+
+    assert GitRepo(repo).changed_paths("HEAD~1", "HEAD") == ["attic/engine.py", "src/engine.py"]
+
+
+def test_merge_introduced_paths_lists_both_sides_of_a_rename(repo):
+    (repo / "src").mkdir()
+    (repo / "src" / "engine.py").write_text("engine " * 20)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "add engine")
+    _git(repo, "checkout", "-q", "-b", "feature/x")
+    (repo / "b").write_text("side")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "side")
+    _git(repo, "checkout", "-q", "main")
+    # the move exists only in the merge commit itself, not in either parent
+    _git(repo, "merge", "-q", "--no-ff", "--no-commit", "feature/x")
+    (repo / "attic").mkdir()
+    _git(repo, "mv", "src/engine.py", "attic/engine.py")
+    _git(repo, "commit", "-q", "-m", "merge x")
+
+    introduced = GitRepo(repo).merge_introduced_paths(_git(repo, "rev-parse", "HEAD"))
+
+    assert introduced == ["attic/engine.py", "src/engine.py"]
